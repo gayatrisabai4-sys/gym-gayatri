@@ -1,0 +1,7 @@
+{
+  "name": "MUSCLE FIT",
+  "description": "A premium, modern full-stack gym application with user dashboard and admin panel.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}

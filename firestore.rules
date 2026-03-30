@@ -1,0 +1,128 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (Auth UID)
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - displayName: string
+    //   - photoURL: string
+    //   - role: string (user/admin)
+    //   - membership: string
+    //   - membershipExpiry: timestamp
+    //   - createdAt: timestamp
+    //
+    // Collection: services
+    // Fields: title, description, image, order
+    //
+    // Collection: membershipPlans
+    // Fields: name, price, features, isPopular
+    //
+    // Collection: quotes
+    // Fields: text, author
+    //
+    // Collection: contactMessages
+    // Fields: name, email, message, createdAt, status
+    //
+    // Collection: bookings
+    // Fields: userId, userName, sessionType, date, status, createdAt
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "gayatrisabai4@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+             data.uid is string &&
+             data.email is string &&
+             data.role in ['user', 'admin'];
+    }
+
+    function isValidService(data) {
+      return data.keys().hasAll(['title', 'description', 'image']) &&
+             data.title is string && data.title.size() < 100 &&
+             data.description is string && data.description.size() < 1000 &&
+             data.image is string;
+    }
+
+    function isValidMembershipPlan(data) {
+      return data.keys().hasAll(['name', 'price', 'features']) &&
+             data.name is string &&
+             data.price is number &&
+             data.features is list;
+    }
+
+    function isValidQuote(data) {
+      return data.keys().hasAll(['text', 'author']) &&
+             data.text is string &&
+             data.author is string;
+    }
+
+    function isValidContactMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'message']) &&
+             data.name is string && data.name.size() < 100 &&
+             data.email is string &&
+             data.message is string && data.message.size() < 2000;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['userId', 'sessionType', 'date']) &&
+             data.userId is string &&
+             data.sessionType is string &&
+             data.date is timestamp;
+    }
+
+    // Rules
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && request.resource.data.role == 'user';
+      allow update: if (isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin();
+    }
+
+    match /services/{serviceId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidService(request.resource.data);
+    }
+
+    match /membershipPlans/{planId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidMembershipPlan(request.resource.data);
+    }
+
+    match /quotes/{quoteId} {
+      allow read: if true;
+      allow write: if isAdmin() && isValidQuote(request.resource.data);
+    }
+
+    match /contactMessages/{messageId} {
+      allow read: if isAdmin();
+      allow create: if isValidContactMessage(request.resource.data);
+      allow update, delete: if isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin());
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId) && isValidBooking(request.resource.data);
+      allow update: if isAuthenticated() && (isOwner(resource.data.userId) || isAdmin());
+      allow delete: if isAdmin();
+    }
+  }
+}
